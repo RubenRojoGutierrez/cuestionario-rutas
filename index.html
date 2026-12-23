@@ -221,7 +221,6 @@
       color: #4a6274;
       line-height: 1.4;
     }
-    /* .hidden al final y con !important para que siempre oculte a .loader-row (display: flex) */
     .hidden { display: none !important; }
     @media (max-width: 520px) {
       .metrics { grid-template-columns: 1fr; }
@@ -249,7 +248,7 @@
         <div class="field-group">
           <label for="route-date"><strong>¿Cuándo tienes pensado hacer la ruta?</strong> (opcional)</label>
           <input type="date" id="route-date" />
-          <span class="field-hint">Si eliges una fecha entre 7 y 15 días desde hoy, consultaremos la previsión meteorológica orientativa en Asturias.</span>
+          <span class="field-hint">Si eliges una fecha en los próximos 15 días, te mostraremos la previsión orientativa en Asturias.</span>
         </div>
         <div class="field-group">
           <label for="extra-notes"><strong>¿Algo que debamos tener en cuenta?</strong> (opcional)</label>
@@ -535,12 +534,20 @@
         }
 
         if (data.meteo) {
-          document.getElementById("weather-title").textContent =
-            `Previsión orientativa en Asturias (${data.meteo.fecha})`;
-          document.getElementById("weather-details").textContent =
-            `${data.meteo.estado} · Temperaturas: ${data.meteo.tempMin}°C / ${data.meteo.tempMax}°C · Prob. lluvia: ${data.meteo.probLluvia}% · Viento máx.: ${data.meteo.vientoMax} km/h`;
-          document.getElementById("weather-disclaimer").textContent =
-            data.meteo.disclaimer;
+          if (data.meteo.available) {
+            document.getElementById("weather-title").textContent =
+              `Previsión orientativa en Asturias (${data.meteo.fecha})`;
+            document.getElementById("weather-details").textContent =
+              `${data.meteo.estado} · Temperaturas: ${data.meteo.tempMin}°C / ${data.meteo.tempMax}°C · Prob. lluvia: ${data.meteo.probLluvia}% · Viento máx.: ${data.meteo.vientoMax} km/h`;
+            document.getElementById("weather-disclaimer").textContent =
+              data.meteo.disclaimer;
+          } else {
+            document.getElementById("weather-title").textContent =
+              `Previsión no disponible (${data.meteo.fecha})`;
+            document.getElementById("weather-details").textContent =
+              data.meteo.mensaje;
+            document.getElementById("weather-disclaimer").textContent = "";
+          }
           weatherBox.classList.remove("hidden");
         }
       } catch (err) {
