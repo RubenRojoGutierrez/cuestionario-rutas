@@ -1,67 +1,119 @@
 // functions/api/recomendar.js
 export async function onRequestPost(context) {
   const { request, env } = context;
-  const body = await request.json();
 
-  // Textos de respaldo si la IA tarda o da rate limit
-  const fallbacks = {
-    explorador: "Te recomendamos empezar por etapas suaves y constantes, priorizando el disfrute del paisaje y buenas paradas.",
-    senderista: "Tu perfil encaja con rutas de media montaña equilibradas, combinando buenos desniveles con tramos cómodos.",
-    montanero: "Puedes afrontar etapas exigentes con desnivel acumulado importante y terrenos más variados sin problema."
-  };
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json(
+      {
+        consejo: "",
+        source: "fallback",
+        fallbackReason: "bad_request",
+        mensajeError: "No se pudieron leer los datos del cuestionario."
+      },
+      { status: 400 }
+    );
+  }
 
   const perfilKey = body.perfilKey || "senderista";
+  const rangos = body.rangos || {
+    km: "11–16 km",
+    desnivel: "400–650 m+",
+    tiempo: "3,5–5 h"
+  };
 
-  // Si no hay API key configurada, devolvemos fallback directo
   if (!env.GEMINI_API_KEY) {
     return Response.json({
-      consejo: fallbacks[perfilKey],
-      source: "fallback"
+      consejo: "",
+      source: "fallback",
+      fallbackReason: "missing_key",
+      mensajeError: "En este momento nuestro asistente no puede mostrarte las rutas porque no tiene configurada la conexión con la IA."
     });
   }
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 4500);
+  const MODELS = [
+    "gemini-3.8-flash",
+    "gemini-flash-latest",
+    "gemini-3.5-flash-lite",
+    "gemini-flash-lite-latest",
+    "gemini-2.5-flash"
+  ];
 
-  try {
-    const prompt = `Eres guía de montaña. Un cliente tiene este perfil:
-- Nivel calculado: ${body.perfilNombre}
-- Frecuencia anual: ${body.respuestas.frecuencia}
-- Tiempo cómodo: ${body.respuestas.tiempo}
-- Desnivel cómodo: ${body.respuestas.desnivel}
-- Terreno preferido: ${body.respuestas.terreno}
-- Notas extra: ${body.notas || "Ninguna"}
+  // Le damos un poco más de margen porque le pedimos 4 rutas desarrolladas
+  const TIMEOUT_MS = 6500;
 
-Redacta un consejo breve (máximo 3 frases, tono cercano y práctico) recomendándole cómo afrontar sus próximas etapas.`;
+  const prompt = `Eres un guía de montaña experto en Asturias. Un cliente ha completado un cuestionario y estos son sus parámetros ideales:
+- Perfil: ${body.perfilNombre || perfilKey}
+- Distancia por etapa: ${rangos.km}
+- Desnivel positivo: ${rangos.desnivel}
+- Tiempo en marcha: ${rangos.tiempo}
+- Frecuencia anual: ${body.respuestas?.frecuencia || "No indicada"}
+- Terreno preferido: ${body.respuestas?.terreno || "No indicado"}
+- Notas extra del cliente: ${body.notas || "Ninguna"}
 
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${env.GEMINI_API_KEY}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: controller.signal,
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { maxOutputTokens: 150, temperature: 0.7 }
-        })
+Busca en tu conocimiento y recomienda exactamente 4 rutas reales de senderismo en Asturias que encajen lo mejor posible con esa distancia, desnivel, tiempo y notas extra (por ejemplo, si menciona vértigo evita tramos aéreos o desfiladeros expuestos).
+
+Formato de respuesta (en texto plano limpio, sin tablas):
+1. Nombre de la ruta (Zona) — ~km, ~desnivel m+, ~tiempo. Una frase breve explicando por qué le encaja.
+2. ...
+3. ...
+4. ...`;
+
+  const errores = [];
+
+  for (const model of MODELS) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), TIMEOUT_MS);
+
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.GEMINI_API_KEY}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: {
+              maxOutputTokens: 420,
+              temperature: 0.6
+            }
+          })
+        }
+      );
+
+      clearTimeout(timeoutId);
+
+      if (!res.ok) {
+        errores.push(`${model}: HTTP ${res.status}`);
+        continue;
       }
-    );
 
-    clearTimeout(timeoutId);
+      const data = await res.json();
+      const texto = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
 
-    if (!res.ok) throw new Error(`API HTTP ${res.status}`);
-    const data = await res.json();
-    const texto = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      if (texto) {
+        return Response.json({
+          consejo: texto,
+          source: "ia",
+          modelUsed: model
+        });
+      }
 
-    if (!texto) throw new Error("Respuesta vacía");
-
-    return Response.json({ consejo: texto, source: "ia" });
-  } catch (err) {
-    clearTimeout(timeoutId);
-    // Plan B silencioso
-    return Response.json({
-      consejo: fallbacks[perfilKey],
-      source: "fallback"
-    });
+      errores.push(`${model}: respuesta vacía`);
+    } catch (err) {
+      clearTimeout(timeoutId);
+      errores.push(`${model}: ${err.name === "AbortError" ? "timeout" : err.message}`);
+    }
   }
+
+  return Response.json({
+    consejo: "",
+    source: "fallback",
+    fallbackReason: "models_unavailable",
+    mensajeError: "En este momento nuestro asistente no puede mostrarte las rutas porque hay demasiadas peticiones o el servicio no responde. Inténtalo de nuevo en unos instantes.",
+    debug: errores
+  });
 }
