@@ -237,4 +237,29 @@ Formato de respuesta (en texto plano limpio, sin tablas ni asteriscos de markdow
         return Response.json({
           consejo: texto,
           meteo,
-          source: "
+          source: "ia",
+          modelUsed: model,
+          maxOutputTokensUsed: maxOutputTokens,
+          finishReason: candidate?.finishReason || null
+        });
+      }
+
+      errores.push(`${model}: respuesta vacía`);
+    } catch (err) {
+      clearTimeout(timeoutId);
+      errores.push(
+        `${model}: ${err.name === "AbortError" ? "timeout" : err.message}`
+      );
+    }
+  }
+
+  return Response.json({
+    consejo: "",
+    meteo,
+    source: "fallback",
+    fallbackReason: "models_unavailable",
+    mensajeError:
+      "En este momento nuestro asistente no puede mostrarte las rutas porque hay demasiadas peticiones o el servicio no responde. Inténtalo de nuevo en unos instantes.",
+    debug: errores
+  });
+}
