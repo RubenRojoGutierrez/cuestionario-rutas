@@ -79,18 +79,32 @@
       background: #e6efe9;
       font-weight: 600;
     }
-    textarea {
+    .field-group { margin-top: 14px; }
+    input[type="date"], textarea {
       width: 100%;
-      min-height: 84px;
       padding: 12px;
       border: 2px solid var(--border);
       border-radius: 10px;
       font-family: inherit;
       font-size: 0.95rem;
-      resize: vertical;
-      margin-top: 8px;
+      margin-top: 6px;
+      background: #fff;
+      color: var(--text);
     }
-    textarea:focus { outline: none; border-color: var(--accent); }
+    textarea {
+      min-height: 84px;
+      resize: vertical;
+    }
+    input[type="date"]:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    .field-hint {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 4px;
+    }
     .actions {
       display: flex;
       justify-content: space-between;
@@ -109,7 +123,6 @@
     .btn-primary:hover { background: var(--forest-hover); }
     .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
     .btn-secondary { background: #e6efe9; color: var(--forest); }
-    .hidden { display: none; }
     .metrics {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -187,6 +200,29 @@
       font-size: 0.88rem;
       line-height: 1.45;
     }
+    .weather-box {
+      margin-top: 14px;
+      padding: 14px;
+      border-radius: 10px;
+      background: #eef5fa;
+      border: 1px solid #c6dced;
+      color: #1e3a52;
+      font-size: 0.92rem;
+      line-height: 1.5;
+    }
+    .weather-title {
+      font-weight: 700;
+      margin-bottom: 6px;
+      display: block;
+    }
+    .weather-disclaimer {
+      margin-top: 8px;
+      font-size: 0.78rem;
+      color: #4a6274;
+      line-height: 1.4;
+    }
+    /* .hidden al final y con !important para que siempre oculte a .loader-row (display: flex) */
+    .hidden { display: none !important; }
     @media (max-width: 520px) {
       .metrics { grid-template-columns: 1fr; }
     }
@@ -210,8 +246,15 @@
       <p id="question-desc"></p>
       <div id="options-container" class="options"></div>
       <div id="notes-container" class="hidden">
-        <label for="extra-notes"><strong>¿Algo que debamos tener en cuenta?</strong> (opcional)</label>
-        <textarea id="extra-notes" placeholder="Ej: voy con perro, me resiento de la rodilla en bajadas, tengo vértigo, busco algo tranquilo para ir en familia..."></textarea>
+        <div class="field-group">
+          <label for="route-date"><strong>¿Cuándo tienes pensado hacer la ruta?</strong> (opcional)</label>
+          <input type="date" id="route-date" />
+          <span class="field-hint">Si eliges una fecha entre 7 y 15 días desde hoy, consultaremos la previsión meteorológica orientativa en Asturias.</span>
+        </div>
+        <div class="field-group">
+          <label for="extra-notes"><strong>¿Algo que debamos tener en cuenta?</strong> (opcional)</label>
+          <textarea id="extra-notes" placeholder="Ej: voy con perro, me resiento de la rodilla en bajadas, tengo vértigo, busco algo tranquilo para ir en familia..."></textarea>
+        </div>
       </div>
       <div class="actions">
         <button id="btn-prev" class="btn btn-secondary" onclick="prevStep()">Anterior</button>
@@ -250,6 +293,12 @@
         </div>
         <p id="ia-text" class="ia-text hidden"></p>
         <div id="ia-warning" class="fallback-notice hidden"></div>
+      </div>
+
+      <div id="weather-box" class="weather-box hidden">
+        <span id="weather-title" class="weather-title"></span>
+        <div id="weather-details"></div>
+        <div id="weather-disclaimer" class="weather-disclaimer"></div>
       </div>
 
       <div class="actions">
@@ -309,8 +358,8 @@
       },
       {
         key: "notas",
-        title: "Último paso: detalles personales",
-        desc: "Añade cualquier matiz para que la IA ajuste mejor tus 4 rutas en Asturias.",
+        title: "Último paso: fecha y detalles personales",
+        desc: "Indica si quieres una fecha prevista y cualquier matiz para ajustar mejor tus 4 rutas en Asturias.",
         isNotes: true
       }
     ];
@@ -428,6 +477,7 @@
       const perfilKey = calculateProfile();
       const perfil = profiles[perfilKey];
       const notas = document.getElementById("extra-notes").value.trim();
+      const fechaRuta = document.getElementById("route-date").value;
 
       document.getElementById("res-title").textContent = perfil.nombre;
       document.getElementById("res-desc").textContent = perfil.desc;
@@ -439,10 +489,12 @@
       const iaText = document.getElementById("ia-text");
       const iaSource = document.getElementById("ia-source");
       const iaWarning = document.getElementById("ia-warning");
+      const weatherBox = document.getElementById("weather-box");
 
       iaLoader.classList.remove("hidden");
       iaText.classList.add("hidden");
       iaWarning.classList.add("hidden");
+      weatherBox.classList.add("hidden");
       iaSource.textContent = "Consultando IA...";
 
       screenQuiz.classList.add("hidden");
@@ -461,6 +513,7 @@
               tiempo: perfil.tiempo
             },
             respuestas: answerLabels,
+            fechaRuta,
             notas
           })
         });
@@ -480,6 +533,16 @@
             "En este momento nuestro asistente no puede mostrarte las rutas. Inténtalo de nuevo en unos instantes.";
           iaWarning.classList.remove("hidden");
         }
+
+        if (data.meteo) {
+          document.getElementById("weather-title").textContent =
+            `Previsión orientativa en Asturias (${data.meteo.fecha})`;
+          document.getElementById("weather-details").textContent =
+            `${data.meteo.estado} · Temperaturas: ${data.meteo.tempMin}°C / ${data.meteo.tempMax}°C · Prob. lluvia: ${data.meteo.probLluvia}% · Viento máx.: ${data.meteo.vientoMax} km/h`;
+          document.getElementById("weather-disclaimer").textContent =
+            data.meteo.disclaimer;
+          weatherBox.classList.remove("hidden");
+        }
       } catch (err) {
         iaLoader.classList.add("hidden");
         iaSource.textContent = "Asistente no disponible";
@@ -494,6 +557,7 @@
       Object.keys(answers).forEach(k => delete answers[k]);
       Object.keys(answerLabels).forEach(k => delete answerLabels[k]);
       document.getElementById("extra-notes").value = "";
+      document.getElementById("route-date").value = "";
       startQuiz();
     }
   </script>
