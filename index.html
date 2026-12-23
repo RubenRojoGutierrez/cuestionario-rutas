@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Calculador de Rutas y Etapas</title>
+  <style>
+    :root {
+      --bg: #f4f1ea;
+      --card: #ffffff;
+      --forest: #1f3a2e;
+      --forest-hover: #294d3d;
+      --accent: #4d7c5c;
+      --text: #1f2933;
+      --muted: #52606d;
+      --border: #d9e2ec;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .app {
+      width: 100%;
+      max-width: 640px;
+      background: var(--card);
+      border-radius: 16px;
+      padding: 28px;
+      box-shadow: 0 10px 30px rgba(31, 58, 46, 0.1);
+    }
+    .badge {
+      display: inline-block;
+      background: #e6efe9;
+      color: var(--forest);
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    h1, h2 { color: var(--forest); margin: 12px 0 8px; }
+    p { color: var(--muted); line-height: 1.5; margin-top: 0; }
+    .progress-wrap {
+      height: 8px;
+      background: #e6efe9;
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 16px 0 22px;
+    }
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.25s ease;
+    }
+    .options { display: grid; gap: 10px; margin: 18px 0; }
+    .option-btn {
+      text-align: left;
+      padding: 14px 16px;
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      background: #fff;
+      color: var(--text);
+      font-size: 0.96rem;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .option-btn:hover { border-color: var(--accent); background: #f8fbf9; }
+    .option-btn.selected {
+      border-color: var(--forest);
+      background: #e6efe9;
+      font-weight: 600;
+    }
+    textarea {
+      width: 100%;
+      min-height: 84px;
+      padding: 12px;
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 0.95rem;
+      resize: vertical;
+      margin-top: 8px;
+    }
+    textarea:focus { outline: none; border-color: var(--accent); }
+    .actions {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 22px;
+    }
+    .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 12px 20px;
+      font-size: 0.96rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--forest); color: #fff; }
+    .btn-primary:hover { background: var(--forest-hover); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-secondary { background: #e6efe9; color: var(--forest); }
+    .hidden { display: none; }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin: 20px 0;
+    }
+    .metric-card {
+      background: #f8fbf9;
+      border: 1px solid #d7e3dc;
+      border-radius: 10px;
+      padding: 14px;
+      text-align: center;
+    }
+    .metric-val {
+      font-size: 1.2rem;
+      font-weight: 700;
+      color: var(--forest);
+      display: block;
+    }
+    .metric-lbl { font-size: 0.78rem; color: var(--muted); }
+    .ia-box {
+      background: #f4f7f5;
+      border-left: 4px solid var(--forest);
+      border-radius: 8px;
+      padding: 16px;
+      margin: 18px 0;
+    }
+    .ia-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--forest);
+    }
+    .ia-source {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #dde8e1;
+    }
+    @media (max-width: 520px) {
+      .metrics { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <!-- Pantalla de inicio -->
+    <section id="screen-start">
+      <span class="badge">Ajuste de etapas</span>
+      <h1>Encuentra tu nivel real de ruta</h1>
+      <p>Responde a 5 preguntas rápidas sobre tus hábitos caminando y te diremos la distancia, desnivel y dificultad ideal para tus próximas etapas.</p>
+      <div class="actions">
+        <button class="btn btn-primary" onclick="startQuiz()">Empezar cuestionario</button>
+      </div>
+    </section>
+
+    <!-- Cuestionario -->
+    <section id="screen-quiz" class="hidden">
+      <span id="step-label" class="badge">Pregunta 1 de 5</span>
+      <div class="progress-wrap"><div id="progress-bar" class="progress-bar"></div></div>
+      <h2 id="question-title"></h2>
+      <p id="question-desc"></p>
+      <div id="options-container" class="options"></div>
+      <div id="notes-container" class="hidden">
+        <label for="extra-notes"><strong>¿Algo que debamos tener en cuenta?</strong> (opcional)</label>
+        <textarea id="extra-notes" placeholder="Ej: voy con perro, me resiento de la rodilla en bajadas, busco algo tranquilo para ir en familia..."></textarea>
+      </div>
+      <div class="actions">
+        <button id="btn-prev" class="btn btn-secondary" onclick="prevStep()">Anterior</button>
+        <button id="btn-next" class="btn btn-primary" onclick="nextStep()">Siguiente</button>
+      </div>
+    </section>
+
+    <!-- Resultado -->
+    <section id="screen-result" class="hidden">
+      <span class="badge">Tu perfil recomendado</span>
+      <h1 id="res-title"></h1>
+      <p id="res-desc"></p>
+
+      <div class="metrics">
+        <div class="metric-card">
+          <span id="res-km" class="metric-val"></span>
+          <span class="metric-lbl">Distancia / etapa</span>
+        </div>
+        <div class="metric-card">
+          <span id="res-desnivel" class="metric-val"></span>
+          <span class="metric-lbl">Desnivel positivo</span>
+        </div>
+        <div class="metric-card">
+          <span id="res-tiempo" class="metric-val"></span>
+          <span class="metric-lbl">Tiempo en marcha</span>
+        </div>
+      </div>
+
+      <div class="ia-box">
+        <div class="ia-head">
+          <span>Consejo del guía</span>
+          <span id="ia-source" class="ia-source">Cargando...</span>
+        </div>
+        <p id="ia-text" style="margin:0; color:#1f2933;">Generando recomendación personalizada según tus respuestas...</p>
+      </div>
+
+      <div class="actions">
+        <button class="btn btn-secondary" onclick="restartQuiz()">Repetir test</button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const questions = [
+      {
+        key: "frecuencia",
+        title: "¿Cuántas veces al año sales a caminar?",
+        desc: "Cuenta salidas de montaña, sendero o campo de más de una hora.",
+        weight: 1,
+        options: [
+          { label: "1 a 3 veces al año (ocasional)", value: 1 },
+          { label: "Una vez al mes aproximadamente", value: 2 },
+          { label: "Casi todos los fines de semana", value: 3 },
+          { label: "Varias veces por semana", value: 4 }
+        ]
+      },
+      {
+        key: "tiempo",
+        title: "¿Cuánto tiempo caminas cómodo?",
+        desc: "Piensa en tu última ruta buena sin acabar reventado.",
+        weight: 2,
+        options: [
+          { label: "Menos de 2 horas", value: 1 },
+          { label: "Entre 2 y 4 horas", value: 2 },
+          { label: "Entre 4 y 6 horas", value: 3 },
+          { label: "Más de 6 horas sin problema", value: 4 }
+        ]
+      },
+      {
+        key: "desnivel",
+        title: "¿Cómo llevas las cuestas y el desnivel?",
+        desc: "El desnivel positivo acumulado es lo que más marca la dureza.",
+        weight: 2,
+        options: [
+          { label: "Prefiero llano o pendientes muy suaves", value: 1 },
+          { label: "Subidas moderadas (hasta ~400 m+)", value: 2 },
+          { label: "Subidas exigentes (500–800 m+)", value: 3 },
+          { label: "Me da igual subir (+1.000 m+)", value: 4 }
+        ]
+      },
+      {
+        key: "terreno",
+        title: "¿Qué tipo de terreno prefieres?",
+        desc: "Nos ayuda a evitar tramos técnicos o con sensación de altura si no te gustan.",
+        weight: 1,
+        options: [
+          { label: "Pista ancha, sendas verdes y cómodas", value: 1 },
+          { label: "Sendero de montaña normal", value: 2 },
+          { label: "Piedra suelta, raíces o tramos técnicos", value: 3 }
+        ]
+      },
+      {
+        key: "notas",
+        title: "Último paso: detalles personales",
+        desc: "Añade cualquier matiz para que el consejo de la IA sea lo más útil posible.",
+        isNotes: true
+      }
+    ];
+
+    const profiles = {
+      explorador: {
+        nombre: "Explorador de Ritmo Suave",
+        desc: "Ideal para disfrutar del paisaje, hacer fotos sin prisas y terminar con buenas sensaciones.",
+        km: "6–10 km",
+        desnivel: "100–300 m+",
+        tiempo: "2–3,5 h"
+      },
+      senderista: {
+        nombre: "Senderista Equilibrado",
+        desc: "Tienes base suficiente para rutas de media montaña variadas, combinando desniveles cómodos con buenas etapas.",
+        km: "11–16 km",
+        desnivel: "400–650 m+",
+        tiempo: "3,5–5 h"
+      },
+      montanero: {
+        nombre: "Montañero de Fondo",
+        desc: "Aguantas jornadas largas y desniveles exigentes. Puedes afrontar etapas de alta montaña o travesías de varios días.",
+        km: "17–24 km",
+        desnivel: "800–1.200+ m+",
+        tiempo: "5–7+ h"
+      }
+    };
+
+    let currentStep = 0;
+    const answers = {};
+    const answerLabels = {};
+
+    const screenStart = document.getElementById("screen-start");
+    const screenQuiz = document.getElementById("screen-quiz");
+    const screenResult = document.getElementById("screen-result");
+
+    function startQuiz() {
+      currentStep = 0;
+      screenStart.classList.add("hidden");
+      screenResult.classList.add("hidden");
+      screenQuiz.classList.remove("hidden");
+      renderStep();
+    }
+
+    function renderStep() {
+      const q = questions[currentStep];
+      document.getElementById("step-label").textContent = `Pregunta ${currentStep + 1} de ${questions.length}`;
+      document.getElementById("progress-bar").style.width = `${((currentStep + 1) / questions.length) * 100}%`;
+      document.getElementById("question-title").textContent = q.title;
+      document.getElementById("question-desc").textContent = q.desc;
+
+      const optsEl = document.getElementById("options-container");
+      const notesEl = document.getElementById("notes-container");
+      const btnNext = document.getElementById("btn-next");
+      const btnPrev = document.getElementById("btn-prev");
+
+      btnPrev.disabled = currentStep === 0;
+
+      if (q.isNotes) {
+        optsEl.classList.add("hidden");
+        notesEl.classList.remove("hidden");
+        btnNext.textContent = "Ver mi recomendación";
+        btnNext.disabled = false;
+      } else {
+        notesEl.classList.add("hidden");
+        optsEl.classList.remove("hidden");
+        optsEl.innerHTML = "";
+        btnNext.textContent = "Siguiente";
+        btnNext.disabled = answers[q.key] === undefined;
+
+        q.options.forEach(opt => {
+          const b = document.createElement("button");
+          b.className = "option-btn" + (answers[q.key] === opt.value ? " selected" : "");
+          b.textContent = opt.label;
+          b.onclick = () => {
+            answers[q.key] = opt.value;
+            answerLabels[q.key] = opt.label;
+            btnNext.disabled = false;
+            renderStep();
+          };
+          optsEl.appendChild(b);
+        });
+      }
+    }
+
+    function prevStep() {
+      if (currentStep > 0) {
+        currentStep--;
+        renderStep();
+      }
+    }
+
+    function nextStep() {
+      if (currentStep < questions.length - 1) {
+        currentStep++;
+        renderStep();
+      } else {
+        showResult();
+      }
+    }
+
+    function calculateProfile() {
+      // Ponderado: frecuencia(1) + tiempo(2) + desnivel(2) + terreno(1)
+      // Rango posible: 6 a 23
+      const score =
+        (answers.frecuencia || 1) * 1 +
+        (answers.tiempo || 1) * 2 +
+        (answers.desnivel || 1) * 2 +
+        (answers.terreno || 1) * 1;
+
+      if (score <= 11) return "explorador";
+      if (score <= 17) return "senderista";
+      return "montanero";
+    }
+
+    async function showResult() {
+      const perfilKey = calculateProfile();
+      const perfil = profiles[perfilKey];
+      const notas = document.getElementById("extra-notes").value.trim();
+
+      document.getElementById("res-title").textContent = perfil.nombre;
+      document.getElementById("res-desc").textContent = perfil.desc;
+      document.getElementById("res-km").textContent = perfil.km;
+      document.getElementById("res-desnivel").textContent = perfil.desnivel;
+      document.getElementById("res-tiempo").textContent = perfil.tiempo;
+
+      const iaText = document.getElementById("ia-text");
+      const iaSource = document.getElementById("ia-source");
+      iaText.textContent = "Generando recomendación personalizada según tus respuestas...";
+      iaSource.textContent = "Consultando IA...";
+
+      screenQuiz.classList.add("hidden");
+      screenResult.classList.remove("hidden");
+
+      try {
+        const res = await fetch("/api/recomendar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            perfilKey,
+            perfilNombre: perfil.nombre,
+            respuestas: answerLabels,
+            notas
+          })
+        });
+        const data = await res.json();
+        iaText.textContent = data.consejo || "Sigue los rangos recomendados y ajusta el ritmo según cómo te encuentres el día de la ruta.";
+        iaSource.textContent = data.source === "ia" ? "Personalizado con IA" : "Modo rápido";
+      } catch (err) {
+        iaText.textContent = "Sigue los rangos recomendados y prioriza disfrutar del recorrido con paradas regulares.";
+        iaSource.textContent = "Modo offline";
+      }
+    }
+
+    function restartQuiz() {
+      Object.keys(answers).forEach(k => delete answers[k]);
+      Object.keys(answerLabels).forEach(k => delete answerLabels[k]);
+      document.getElementById("extra-notes").value = "";
+      startQuiz();
+    }
+  </script>
+</body>
+</html>
