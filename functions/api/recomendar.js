@@ -1,7 +1,5 @@
 // functions/api/recomendar.js
 
-// Caché en memoria dentro de la instancia de Cloudflare para no consultar
-// el límite de tokens del mismo modelo en cada petición.
 const tokenLimitCache = new Map();
 
 async function getModelMaxOutputTokens(model, apiKey, timeoutMs = 3000) {
@@ -31,8 +29,86 @@ async function getModelMaxOutputTokens(model, apiKey, timeoutMs = 3000) {
     clearTimeout(timeoutId);
   }
 
-  // Valor de respaldo seguro si la consulta de metadatos falla
   return 8192;
+}
+
+function getDaysFromToday(dateStr) {
+  if (!dateStr) return null;
+  const now = new Date();
+  const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const parts = dateStr.split("-").map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
+  const targetUtc = Date.UTC(parts[0], parts[1] - 1, parts[2]);
+  return Math.round((targetUtc - todayUtc) / 86400000);
+}
+
+function describeWmoCode(code) {
+  const map = {
+    0: "Despejado",
+    1: "Mayormente despejado",
+    2: "Parcialmente nublado",
+    3: "Nublado",
+    45: "Niebla",
+    48: "Niebla con escarcha",
+    51: "Llovizna ligera",
+    53: "Llovizna moderada",
+    55: "Llovizna intensa",
+    61: "Lluvia ligera",
+    63: "Lluvia moderada",
+    65: "Lluvia fuerte",
+    71: "Nieve ligera",
+    73: "Nieve moderada",
+    75: "Nieve intensa",
+    80: "Chubascos ligeros",
+    81: "Chubascos moderados",
+    82: "Chubascos fuertes",
+    95: "Tormenta"
+  };
+  return map[code] || "Tiempo variable";
+}
+
+async function getAsturiasWeather(dateStr) {
+  const diffDays = getDaysFromToday(dateStr);
+  if (diffDays === null || diffDays < 7 || diffDays > 15) {
+    return null;
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 4500);
+
+  try {
+    // Open-Meteo (gratuito, sin API key). Coordenadas de referencia: Asturias (Oviedo).
+    const url =
+      `https://api.open-meteo.com/v1/forecast` +
+      `?latitude=43.3619&longitude=-5.8494` +
+      `&daily=weathercode,temperature_2m_max,temperature_2m_min,precipitation_probability_max,windspeed_10m_max` +
+      `&timezone=Europe%2FMadrid` +
+      `&start_date=${encodeURIComponent(dateStr)}` +
+      `&end_date=${encodeURIComponent(dateStr)}`;
+
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timeoutId);
+
+    if (!res.ok) return null;
+    const data = await res.json();
+    const d = data?.daily;
+    if (!d || !d.time || d.time.length === 0) return null;
+
+    const code = d.weathercode?.[0];
+    return {
+      fecha: dateStr,
+      estado: describeWmoCode(code),
+      tempMin: d.temperature_2m_min?.[0],
+      tempMax: d.temperature_2m_max?.[0],
+      probLluvia: d.precipitation_probability_max?.[0],
+      vientoMax: d.windspeed_10m_max?.[0],
+      disclaimer:
+        "Descargo de responsabilidad: esta previsión meteorológica es orientativa (referencia general en Asturias) y puede variar considerablemente al estar a varios días vista. Consulta un parte oficial actualizado (AEMET o similar) antes de salir a la montaña."
+    };
+  } catch {
+    clearTimeout(timeoutId);
+    return null;
+  }
 }
 
 export async function onRequestPost(context) {
@@ -59,10 +135,16 @@ export async function onRequestPost(context) {
     desnivel: "400–650 m+",
     tiempo: "3,5–5 h"
   };
+  const fechaRuta = body.fechaRuta || "";
+
+  // Consultamos el tiempo en paralelo con la validación de clave
+  const weatherPromise = getAsturiasWeather(fechaRuta);
 
   if (!env.GEMINI_API_KEY) {
+    const meteo = await weatherPromise;
     return Response.json({
       consejo: "",
+      meteo,
       source: "fallback",
       fallbackReason: "missing_key",
       mensajeError:
@@ -70,7 +152,6 @@ export async function onRequestPost(context) {
     });
   }
 
-  // Ordenado priorizando modelos con mayor capacidad de salida y buena calidad de texto
   const MODELS = [
     "gemini-3.8-flash",
     "gemini-flash-latest",
@@ -82,8 +163,15 @@ export async function onRequestPost(context) {
     "gemma-4-31b-it"
   ];
 
-  // Margen amplio por modelo para evitar que se corte en mitad de la generación
   const TIMEOUT_MS = 12000;
+
+  const meteo = await weatherPromise;
+  const infoFecha = fechaRuta
+    ? `\n- Fecha prevista de la ruta: ${fechaRuta}`
+    : "";
+  const infoMeteo = meteo
+    ? `\n- Previsión orientativa para ese día en Asturias: ${meteo.estado}, ${meteo.tempMin}°C / ${meteo.tempMax}°C, probabilidad de lluvia ${meteo.probLluvia}%, viento hasta ${meteo.vientoMax} km/h.`
+    : "";
 
   const prompt = `Eres un guía de montaña experto en Asturias. Un cliente ha completado un cuestionario y estos son sus parámetros ideales:
 - Perfil: ${body.perfilNombre || perfilKey}
@@ -92,7 +180,7 @@ export async function onRequestPost(context) {
 - Tiempo en marcha: ${rangos.tiempo}
 - Frecuencia anual: ${body.respuestas?.frecuencia || "No indicada"}
 - Terreno preferido: ${body.respuestas?.terreno || "No indicado"}
-- Notas extra del cliente: ${body.notas || "Ninguna"}
+- Notas extra del cliente: ${body.notas || "Ninguna"}${infoFecha}${infoMeteo}
 
 Busca en tu conocimiento y recomienda exactamente 4 rutas reales de senderismo en Asturias que encajen lo mejor posible con esa distancia, desnivel, tiempo y notas extra (por ejemplo, si menciona vértigo evita tramos aéreos o desfiladeros expuestos).
 
@@ -140,7 +228,6 @@ Formato de respuesta (en texto plano limpio, sin tablas ni asteriscos de markdow
       const data = await res.json();
       const candidate = data?.candidates?.[0];
 
-      // Concatena todos los bloques de texto devueltos (no solo parts[0])
       const texto = (candidate?.content?.parts || [])
         .map((p) => (typeof p.text === "string" ? p.text : ""))
         .join("")
@@ -149,28 +236,5 @@ Formato de respuesta (en texto plano limpio, sin tablas ni asteriscos de markdow
       if (texto) {
         return Response.json({
           consejo: texto,
-          source: "ia",
-          modelUsed: model,
-          maxOutputTokensUsed: maxOutputTokens,
-          finishReason: candidate?.finishReason || null
-        });
-      }
-
-      errores.push(`${model}: respuesta vacía`);
-    } catch (err) {
-      clearTimeout(timeoutId);
-      errores.push(
-        `${model}: ${err.name === "AbortError" ? "timeout" : err.message}`
-      );
-    }
-  }
-
-  return Response.json({
-    consejo: "",
-    source: "fallback",
-    fallbackReason: "models_unavailable",
-    mensajeError:
-      "En este momento nuestro asistente no puede mostrarte las rutas porque hay demasiadas peticiones o el servicio no responde. Inténtalo de nuevo en unos instantes.",
-    debug: errores
-  });
-}
+          meteo,
+          source: "
