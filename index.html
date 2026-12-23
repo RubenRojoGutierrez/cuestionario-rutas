@@ -194,7 +194,6 @@
 </head>
 <body>
   <main class="app">
-    <!-- Pantalla de inicio -->
     <section id="screen-start">
       <span class="badge">Ajuste de etapas</span>
       <h1>Encuentra tu nivel real de ruta</h1>
@@ -204,7 +203,6 @@
       </div>
     </section>
 
-    <!-- Cuestionario -->
     <section id="screen-quiz" class="hidden">
       <span id="step-label" class="badge">Pregunta 1 de 5</span>
       <div class="progress-wrap"><div id="progress-bar" class="progress-bar"></div></div>
@@ -221,7 +219,6 @@
       </div>
     </section>
 
-    <!-- Resultado -->
     <section id="screen-result" class="hidden">
       <span class="badge">Tu perfil recomendado</span>
       <h1 id="res-title"></h1>
@@ -416,8 +413,6 @@
     }
 
     function calculateProfile() {
-      // Ponderado: frecuencia(1) + tiempo(2) + desnivel(2) + terreno(1)
-      // Rango posible: 6 a 23
       const score =
         (answers.frecuencia || 1) * 1 +
         (answers.tiempo || 1) * 2 +
