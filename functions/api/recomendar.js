@@ -7,29 +7,32 @@ export async function onRequestPost(context) {
     body = await request.json();
   } catch {
     return Response.json(
-      { consejo: "No se pudieron leer los datos del cuestionario.", source: "fallback", fallbackReason: "bad_request" },
+      {
+        consejo: "",
+        source: "fallback",
+        fallbackReason: "bad_request",
+        mensajeError: "No se pudieron leer los datos del cuestionario."
+      },
       { status: 400 }
     );
   }
 
-  const fallbacks = {
-    explorador: "Te recomendamos empezar por etapas suaves y constantes, priorizando el disfrute del paisaje y buenas paradas.",
-    senderista: "Tu perfil encaja con rutas de media montaña equilibradas, combinando buenos desniveles con tramos cómodos.",
-    montanero: "Puedes afrontar etapas exigentes con desnivel acumulado importante y terrenos más variados sin problema."
+  const perfilKey = body.perfilKey || "senderista";
+  const rangos = body.rangos || {
+    km: "11–16 km",
+    desnivel: "400–650 m+",
+    tiempo: "3,5–5 h"
   };
 
-  const perfilKey = body.perfilKey || "senderista";
-
-  // Si no hay clave configurada en Cloudflare, devolvemos respaldo directo
   if (!env.GEMINI_API_KEY) {
     return Response.json({
-      consejo: fallbacks[perfilKey] || fallbacks.senderista,
+      consejo: "",
       source: "fallback",
-      fallbackReason: "missing_key"
+      fallbackReason: "missing_key",
+      mensajeError: "En este momento nuestro asistente no puede mostrarte las rutas porque no tiene configurada la conexión con la IA."
     });
   }
 
-  // Modelos disponibles en tu clave ordenados por prioridad
   const MODELS = [
     "gemini-3.8-flash",
     "gemini-flash-latest",
@@ -38,18 +41,25 @@ export async function onRequestPost(context) {
     "gemini-2.5-flash"
   ];
 
-  // Latencia máxima por intento (en milisegundos)
-  const TIMEOUT_MS = 4500;
+  // Le damos un poco más de margen porque le pedimos 4 rutas desarrolladas
+  const TIMEOUT_MS = 6500;
 
-  const prompt = `Eres guía de montaña. Un cliente tiene este perfil:
-- Nivel calculado: ${body.perfilNombre || perfilKey}
+  const prompt = `Eres un guía de montaña experto en Asturias. Un cliente ha completado un cuestionario y estos son sus parámetros ideales:
+- Perfil: ${body.perfilNombre || perfilKey}
+- Distancia por etapa: ${rangos.km}
+- Desnivel positivo: ${rangos.desnivel}
+- Tiempo en marcha: ${rangos.tiempo}
 - Frecuencia anual: ${body.respuestas?.frecuencia || "No indicada"}
-- Tiempo cómodo: ${body.respuestas?.tiempo || "No indicado"}
-- Desnivel cómodo: ${body.respuestas?.desnivel || "No indicado"}
 - Terreno preferido: ${body.respuestas?.terreno || "No indicado"}
-- Notas extra: ${body.notas || "Ninguna"}
+- Notas extra del cliente: ${body.notas || "Ninguna"}
 
-Redacta un consejo breve (máximo 3 frases, tono cercano y práctico) recomendándole cómo afrontar sus próximas etapas.`;
+Busca en tu conocimiento y recomienda exactamente 4 rutas reales de senderismo en Asturias que encajen lo mejor posible con esa distancia, desnivel, tiempo y notas extra (por ejemplo, si menciona vértigo evita tramos aéreos o desfiladeros expuestos).
+
+Formato de respuesta (en texto plano limpio, sin tablas):
+1. Nombre de la ruta (Zona) — ~km, ~desnivel m+, ~tiempo. Una frase breve explicando por qué le encaja.
+2. ...
+3. ...
+4. ...`;
 
   const errores = [];
 
@@ -66,7 +76,10 @@ Redacta un consejo breve (máximo 3 frases, tono cercano y práctico) recomendá
           signal: controller.signal,
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { maxOutputTokens: 160, temperature: 0.7 }
+            generationConfig: {
+              maxOutputTokens: 420,
+              temperature: 0.6
+            }
           })
         }
       );
@@ -96,11 +109,11 @@ Redacta un consejo breve (máximo 3 frases, tono cercano y práctico) recomendá
     }
   }
 
-  // Si fallan todos los modelos, devolvemos el Plan B
   return Response.json({
-    consejo: fallbacks[perfilKey] || fallbacks.senderista,
+    consejo: "",
     source: "fallback",
     fallbackReason: "models_unavailable",
+    mensajeError: "En este momento nuestro asistente no puede mostrarte las rutas porque hay demasiadas peticiones o el servicio no responde. Inténtalo de nuevo en unos instantes.",
     debug: errores
   });
 }
