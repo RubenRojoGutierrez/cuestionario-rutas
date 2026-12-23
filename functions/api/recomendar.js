@@ -69,15 +69,33 @@ function describeWmoCode(code) {
 
 async function getAsturiasWeather(dateStr) {
   const diffDays = getDaysFromToday(dateStr);
-  if (diffDays === null || diffDays < 7 || diffDays > 15) {
+
+  if (diffDays === null) {
     return null;
   }
 
+  if (diffDays < 0) {
+    return {
+      available: false,
+      fecha: dateStr,
+      mensaje:
+        "La fecha seleccionada es anterior a hoy, así que no es posible mostrar una previsión meteorológica."
+    };
+  }
+
+  if (diffDays > 15) {
+    return {
+      available: false,
+      fecha: dateStr,
+      mensaje:
+        `Faltan ${diffDays} días para esa fecha. A tanta distancia no podemos mostrar una predicción del tiempo porque no es fiable; vuelve a consultarlo cuando queden 15 días o menos.`
+    };
+  }
+
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 4500);
+  const timeoutId = setTimeout(() => controller.abort(), 5000);
 
   try {
-    // Open-Meteo (gratuito, sin API key). Coordenadas de referencia: Asturias (Oviedo).
     const url =
       `https://api.open-meteo.com/v1/forecast` +
       `?latitude=43.3619&longitude=-5.8494` +
@@ -89,13 +107,29 @@ async function getAsturiasWeather(dateStr) {
     const res = await fetch(url, { signal: controller.signal });
     clearTimeout(timeoutId);
 
-    if (!res.ok) return null;
+    if (!res.ok) {
+      return {
+        available: false,
+        fecha: dateStr,
+        mensaje:
+          "En este momento no se pudo obtener la previsión meteorológica. Consulta un parte oficial antes de salir."
+      };
+    }
+
     const data = await res.json();
     const d = data?.daily;
-    if (!d || !d.time || d.time.length === 0) return null;
+    if (!d || !d.time || d.time.length === 0) {
+      return {
+        available: false,
+        fecha: dateStr,
+        mensaje:
+          "No hay datos meteorológicos disponibles para esa fecha en este momento."
+      };
+    }
 
     const code = d.weathercode?.[0];
     return {
+      available: true,
       fecha: dateStr,
       estado: describeWmoCode(code),
       tempMin: d.temperature_2m_min?.[0],
@@ -103,11 +137,16 @@ async function getAsturiasWeather(dateStr) {
       probLluvia: d.precipitation_probability_max?.[0],
       vientoMax: d.windspeed_10m_max?.[0],
       disclaimer:
-        "Descargo de responsabilidad: esta previsión meteorológica es orientativa (referencia general en Asturias) y puede variar considerablemente al estar a varios días vista. Consulta un parte oficial actualizado (AEMET o similar) antes de salir a la montaña."
+        "Descargo de responsabilidad: las predicciones meteorológicas no siempre son fiables y pueden cambiar con rapidez en la montaña. Consulta un parte oficial actualizado (AEMET o similar) antes de salir."
     };
-  } catch {
+  } catch (err) {
     clearTimeout(timeoutId);
-    return null;
+    return {
+      available: false,
+      fecha: dateStr,
+      mensaje:
+        "No fue posible conectar con el servicio meteorológico en este momento. Consulta un parte oficial antes de salir."
+    };
   }
 }
 
@@ -137,7 +176,6 @@ export async function onRequestPost(context) {
   };
   const fechaRuta = body.fechaRuta || "";
 
-  // Consultamos el tiempo en paralelo con la validación de clave
   const weatherPromise = getAsturiasWeather(fechaRuta);
 
   if (!env.GEMINI_API_KEY) {
@@ -169,9 +207,10 @@ export async function onRequestPost(context) {
   const infoFecha = fechaRuta
     ? `\n- Fecha prevista de la ruta: ${fechaRuta}`
     : "";
-  const infoMeteo = meteo
-    ? `\n- Previsión orientativa para ese día en Asturias: ${meteo.estado}, ${meteo.tempMin}°C / ${meteo.tempMax}°C, probabilidad de lluvia ${meteo.probLluvia}%, viento hasta ${meteo.vientoMax} km/h.`
-    : "";
+  const infoMeteo =
+    meteo && meteo.available
+      ? `\n- Previsión orientativa para ese día en Asturias: ${meteo.estado}, ${meteo.tempMin}°C / ${meteo.tempMax}°C, probabilidad de lluvia ${meteo.probLluvia}%, viento hasta ${meteo.vientoMax} km/h.`
+      : "";
 
   const prompt = `Eres un guía de montaña experto en Asturias. Un cliente ha completado un cuestionario y estos son sus parámetros ideales:
 - Perfil: ${body.perfilNombre || perfilKey}
