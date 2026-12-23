@@ -153,37 +153,43 @@
       border-radius: 999px;
       background: #dde8e1;
     }
+    .ia-text {
+      margin: 0;
+      color: #1f2933;
+      white-space: pre-line;
+      line-height: 1.6;
+    }
+    .loader-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--muted);
+    }
+    .spinner {
+      width: 18px;
+      height: 18px;
+      border: 2.5px solid #cfdcd4;
+      border-top-color: var(--forest);
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .fallback-notice {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #fff4e5;
+      border: 1px solid #f0c987;
+      color: #7a4b00;
+      font-size: 0.88rem;
+      line-height: 1.45;
+    }
     @media (max-width: 520px) {
       .metrics { grid-template-columns: 1fr; }
     }
-    .loader-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--muted);
-}
-.spinner {
-  width: 18px;
-  height: 18px;
-  border: 2.5px solid #cfdcd4;
-  border-top-color: var(--forest);
-  border-radius: 50%;
-  animation: spin 0.75s linear infinite;
-  flex-shrink: 0;
-}
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-.fallback-notice {
-  margin-top: 10px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: #fff4e5;
-  border: 1px solid #f0c987;
-  color: #7a4b00;
-  font-size: 0.82rem;
-  line-height: 1.4;
-}
   </style>
 </head>
 <body>
@@ -192,7 +198,7 @@
     <section id="screen-start">
       <span class="badge">Ajuste de etapas</span>
       <h1>Encuentra tu nivel real de ruta</h1>
-      <p>Responde a 5 preguntas rápidas sobre tus hábitos caminando y te diremos la distancia, desnivel y dificultad ideal para tus próximas etapas.</p>
+      <p>Responde a 5 preguntas rápidas sobre tus hábitos caminando y te diremos la distancia, desnivel y dificultad ideal para tus próximas etapas en Asturias.</p>
       <div class="actions">
         <button class="btn btn-primary" onclick="startQuiz()">Empezar cuestionario</button>
       </div>
@@ -207,7 +213,7 @@
       <div id="options-container" class="options"></div>
       <div id="notes-container" class="hidden">
         <label for="extra-notes"><strong>¿Algo que debamos tener en cuenta?</strong> (opcional)</label>
-        <textarea id="extra-notes" placeholder="Ej: voy con perro, me resiento de la rodilla en bajadas, busco algo tranquilo para ir en familia..."></textarea>
+        <textarea id="extra-notes" placeholder="Ej: voy con perro, me resiento de la rodilla en bajadas, tengo vértigo, busco algo tranquilo para ir en familia..."></textarea>
       </div>
       <div class="actions">
         <button id="btn-prev" class="btn btn-secondary" onclick="prevStep()">Anterior</button>
@@ -236,20 +242,18 @@
         </div>
       </div>
 
-<div class="ia-box">
-  <div class="ia-head">
-    <span>Consejo del guía</span>
-    <span id="ia-source" class="ia-source">Cargando...</span>
-  </div>
-  <div id="ia-loader" class="loader-row">
-    <div class="spinner"></div>
-    <span>Consultando con la IA para personalizar tu recomendación...</span>
-  </div>
-  <p id="ia-text" class="hidden" style="margin:0; color:#1f2933;"></p>
-  <div id="ia-warning" class="fallback-notice hidden">
-    ⚠️ El servicio de IA no estaba disponible en este momento, así que te mostramos una recomendación estándar ajustada a tu perfil.
-  </div>
-</div>
+      <div class="ia-box">
+        <div class="ia-head">
+          <span>Rutas recomendadas en Asturias</span>
+          <span id="ia-source" class="ia-source">Cargando...</span>
+        </div>
+        <div id="ia-loader" class="loader-row">
+          <div class="spinner"></div>
+          <span>Buscando 4 rutas en Asturias ajustadas a tu perfil...</span>
+        </div>
+        <p id="ia-text" class="ia-text hidden"></p>
+        <div id="ia-warning" class="fallback-notice hidden"></div>
+      </div>
 
       <div class="actions">
         <button class="btn btn-secondary" onclick="restartQuiz()">Repetir test</button>
@@ -309,7 +313,7 @@
       {
         key: "notas",
         title: "Último paso: detalles personales",
-        desc: "Añade cualquier matiz para que el consejo de la IA sea lo más útil posible.",
+        desc: "Añade cualquier matiz para que la IA ajuste mejor tus 4 rutas en Asturias.",
         isNotes: true
       }
     ];
@@ -371,7 +375,7 @@
       if (q.isNotes) {
         optsEl.classList.add("hidden");
         notesEl.classList.remove("hidden");
-        btnNext.textContent = "Ver mi recomendación";
+        btnNext.textContent = "Ver mis 4 rutas";
         btnNext.disabled = false;
       } else {
         notesEl.classList.add("hidden");
@@ -426,60 +430,70 @@
     }
 
     async function showResult() {
-  const perfilKey = calculateProfile();
-  const perfil = profiles[perfilKey];
-  const notas = document.getElementById("extra-notes").value.trim();
+      const perfilKey = calculateProfile();
+      const perfil = profiles[perfilKey];
+      const notas = document.getElementById("extra-notes").value.trim();
 
-  document.getElementById("res-title").textContent = perfil.nombre;
-  document.getElementById("res-desc").textContent = perfil.desc;
-  document.getElementById("res-km").textContent = perfil.km;
-  document.getElementById("res-desnivel").textContent = perfil.desnivel;
-  document.getElementById("res-tiempo").textContent = perfil.tiempo;
+      document.getElementById("res-title").textContent = perfil.nombre;
+      document.getElementById("res-desc").textContent = perfil.desc;
+      document.getElementById("res-km").textContent = perfil.km;
+      document.getElementById("res-desnivel").textContent = perfil.desnivel;
+      document.getElementById("res-tiempo").textContent = perfil.tiempo;
 
-  const iaLoader = document.getElementById("ia-loader");
-  const iaText = document.getElementById("ia-text");
-  const iaSource = document.getElementById("ia-source");
-  const iaWarning = document.getElementById("ia-warning");
+      const iaLoader = document.getElementById("ia-loader");
+      const iaText = document.getElementById("ia-text");
+      const iaSource = document.getElementById("ia-source");
+      const iaWarning = document.getElementById("ia-warning");
 
-  iaLoader.classList.remove("hidden");
-  iaText.classList.add("hidden");
-  iaWarning.classList.add("hidden");
-  iaSource.textContent = "Consultando IA...";
+      iaLoader.classList.remove("hidden");
+      iaText.classList.add("hidden");
+      iaWarning.classList.add("hidden");
+      iaSource.textContent = "Consultando IA...";
 
-  screenQuiz.classList.add("hidden");
-  screenResult.classList.remove("hidden");
+      screenQuiz.classList.add("hidden");
+      screenResult.classList.remove("hidden");
 
-  try {
-    const res = await fetch("/api/recomendar", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        perfilKey,
-        perfilNombre: perfil.nombre,
-        respuestas: answerLabels,
-        notas
-      })
-    });
-    const data = await res.json();
+      try {
+        const res = await fetch("/api/recomendar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            perfilKey,
+            perfilNombre: perfil.nombre,
+            rangos: {
+              km: perfil.km,
+              desnivel: perfil.desnivel,
+              tiempo: perfil.tiempo
+            },
+            respuestas: answerLabels,
+            notas
+          })
+        });
 
-    iaLoader.classList.add("hidden");
-    iaText.classList.remove("hidden");
-    iaText.textContent = data.consejo || "Sigue los rangos recomendados y ajusta el ritmo según cómo te encuentres el día de la ruta.";
+        const data = await res.json();
+        iaLoader.classList.add("hidden");
 
-    if (data.source === "ia") {
-      iaSource.textContent = "Personalizado con IA";
-    } else {
-      iaSource.textContent = "Recomendación estándar";
-      iaWarning.classList.remove("hidden");
+        if (data.source === "ia" && data.consejo) {
+          iaSource.textContent = "Rutas propuestas por IA";
+          iaText.textContent = data.consejo;
+          iaText.classList.remove("hidden");
+        } else {
+          iaSource.textContent = "Asistente no disponible";
+          iaText.classList.add("hidden");
+          iaWarning.textContent =
+            data.mensajeError ||
+            "En este momento nuestro asistente no puede mostrarte las rutas. Inténtalo de nuevo en unos instantes.";
+          iaWarning.classList.remove("hidden");
+        }
+      } catch (err) {
+        iaLoader.classList.add("hidden");
+        iaSource.textContent = "Asistente no disponible";
+        iaText.classList.add("hidden");
+        iaWarning.textContent =
+          "En este momento nuestro asistente no puede mostrarte las rutas. Revisa tu conexión o inténtalo de nuevo en unos instantes.";
+        iaWarning.classList.remove("hidden");
+      }
     }
-  } catch (err) {
-    iaLoader.classList.add("hidden");
-    iaText.classList.remove("hidden");
-    iaText.textContent = "Sigue los rangos recomendados y prioriza disfrutar del recorrido con paradas regulares.";
-    iaSource.textContent = "Modo offline";
-    iaWarning.classList.remove("hidden");
-  }
-}
 
     function restartQuiz() {
       Object.keys(answers).forEach(k => delete answers[k]);
