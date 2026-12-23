@@ -426,43 +426,60 @@
     }
 
     async function showResult() {
-      const perfilKey = calculateProfile();
-      const perfil = profiles[perfilKey];
-      const notas = document.getElementById("extra-notes").value.trim();
+  const perfilKey = calculateProfile();
+  const perfil = profiles[perfilKey];
+  const notas = document.getElementById("extra-notes").value.trim();
 
-      document.getElementById("res-title").textContent = perfil.nombre;
-      document.getElementById("res-desc").textContent = perfil.desc;
-      document.getElementById("res-km").textContent = perfil.km;
-      document.getElementById("res-desnivel").textContent = perfil.desnivel;
-      document.getElementById("res-tiempo").textContent = perfil.tiempo;
+  document.getElementById("res-title").textContent = perfil.nombre;
+  document.getElementById("res-desc").textContent = perfil.desc;
+  document.getElementById("res-km").textContent = perfil.km;
+  document.getElementById("res-desnivel").textContent = perfil.desnivel;
+  document.getElementById("res-tiempo").textContent = perfil.tiempo;
 
-      const iaText = document.getElementById("ia-text");
-      const iaSource = document.getElementById("ia-source");
-      iaText.textContent = "Generando recomendación personalizada según tus respuestas...";
-      iaSource.textContent = "Consultando IA...";
+  const iaLoader = document.getElementById("ia-loader");
+  const iaText = document.getElementById("ia-text");
+  const iaSource = document.getElementById("ia-source");
+  const iaWarning = document.getElementById("ia-warning");
 
-      screenQuiz.classList.add("hidden");
-      screenResult.classList.remove("hidden");
+  iaLoader.classList.remove("hidden");
+  iaText.classList.add("hidden");
+  iaWarning.classList.add("hidden");
+  iaSource.textContent = "Consultando IA...";
 
-      try {
-        const res = await fetch("/api/recomendar", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            perfilKey,
-            perfilNombre: perfil.nombre,
-            respuestas: answerLabels,
-            notas
-          })
-        });
-        const data = await res.json();
-        iaText.textContent = data.consejo || "Sigue los rangos recomendados y ajusta el ritmo según cómo te encuentres el día de la ruta.";
-        iaSource.textContent = data.source === "ia" ? "Personalizado con IA" : "Modo rápido";
-      } catch (err) {
-        iaText.textContent = "Sigue los rangos recomendados y prioriza disfrutar del recorrido con paradas regulares.";
-        iaSource.textContent = "Modo offline";
-      }
+  screenQuiz.classList.add("hidden");
+  screenResult.classList.remove("hidden");
+
+  try {
+    const res = await fetch("/api/recomendar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        perfilKey,
+        perfilNombre: perfil.nombre,
+        respuestas: answerLabels,
+        notas
+      })
+    });
+    const data = await res.json();
+
+    iaLoader.classList.add("hidden");
+    iaText.classList.remove("hidden");
+    iaText.textContent = data.consejo || "Sigue los rangos recomendados y ajusta el ritmo según cómo te encuentres el día de la ruta.";
+
+    if (data.source === "ia") {
+      iaSource.textContent = "Personalizado con IA";
+    } else {
+      iaSource.textContent = "Recomendación estándar";
+      iaWarning.classList.remove("hidden");
     }
+  } catch (err) {
+    iaLoader.classList.add("hidden");
+    iaText.classList.remove("hidden");
+    iaText.textContent = "Sigue los rangos recomendados y prioriza disfrutar del recorrido con paradas regulares.";
+    iaSource.textContent = "Modo offline";
+    iaWarning.classList.remove("hidden");
+  }
+}
 
     function restartQuiz() {
       Object.keys(answers).forEach(k => delete answers[k]);
