@@ -77,7 +77,7 @@ Formato de respuesta (en texto plano limpio, sin tablas):
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: {
-              maxOutputTokens: 420,
+              
               temperature: 0.6
             }
           })
